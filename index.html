@@ -66,6 +66,101 @@
             white-space: nowrap;
         }
 
+        /* ====== 游戏开始界面 ====== */
+        #start-screen {
+            position: fixed;
+            inset: 0;
+            z-index: 20000;
+            display: grid;
+            place-items: center;
+            overflow: hidden;
+            background: rgba(18, 13, 9, 0.52);
+            backdrop-filter: blur(5px);
+            -webkit-backdrop-filter: blur(5px);
+            transition: opacity 0.55s ease, visibility 0.55s ease;
+        }
+        #start-screen::before {
+            content: "";
+            position: absolute;
+            inset: 0;
+            background: radial-gradient(circle at 50% 48%, rgba(255, 199, 78, 0.12), transparent 38%);
+            pointer-events: none;
+        }
+        #start-screen.is-leaving {
+            opacity: 0;
+            visibility: hidden;
+            pointer-events: none;
+        }
+        .start-menu {
+            position: relative;
+            width: min(88vw, 580px);
+            padding: 42px 24px;
+            text-align: center;
+            color: #fff3d0;
+            animation: start-menu-in 0.8s cubic-bezier(.2,.8,.2,1) both;
+        }
+        .start-title {
+            margin: 0;
+            font-size: clamp(52px, 7vw, 88px);
+            font-weight: 800;
+            letter-spacing: 0.08em;
+            line-height: 1.1;
+            text-shadow: 0 3px 20px rgba(255, 203, 91, 0.22), 0 4px 12px rgba(0, 0, 0, 0.55);
+        }
+        .start-title::after {
+            content: "🐾";
+            display: inline-block;
+            margin-left: 0.18em;
+            font-size: 0.28em;
+            vertical-align: top;
+        }
+        .start-subtitle {
+            margin: 22px 0 34px;
+            color: rgba(255, 243, 208, 0.88);
+            font-size: clamp(16px, 2vw, 22px);
+            letter-spacing: 0.12em;
+            text-shadow: 0 2px 10px rgba(0, 0, 0, 0.65);
+        }
+        #start-game-btn {
+            width: min(78vw, 320px);
+            padding: 17px 28px;
+            border: 2px solid rgba(255, 241, 190, 0.78);
+            border-radius: 999px;
+            background: linear-gradient(180deg, #ffd66b 0%, #ffb82e 100%);
+            box-shadow: 0 8px 28px rgba(255, 178, 35, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.65);
+            color: #542800;
+            cursor: pointer;
+            font: 700 clamp(22px, 2.4vw, 30px)/1 "Microsoft YaHei", sans-serif;
+            letter-spacing: 0.12em;
+            transition: transform 0.18s ease, box-shadow 0.18s ease, filter 0.18s ease;
+        }
+        #start-game-btn:hover {
+            transform: translateY(-2px) scale(1.02);
+            filter: brightness(1.05);
+            box-shadow: 0 12px 34px rgba(255, 178, 35, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.72);
+        }
+        #start-game-btn:active { transform: translateY(1px) scale(0.99); }
+        #start-game-btn:focus-visible { outline: 3px solid #fff4bf; outline-offset: 5px; }
+        .start-hint {
+            margin: 18px 0 0;
+            color: rgba(255, 243, 208, 0.72);
+            font-size: 14px;
+            letter-spacing: 0.08em;
+        }
+        @keyframes start-menu-in {
+            from { opacity: 0; transform: translateY(18px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            #start-screen, .start-menu, #start-game-btn { animation: none; transition: none; }
+        }
+        body.game-not-started > #info,
+        body.game-not-started > #interact-hint,
+        body.game-not-started > #action-feedback,
+        body.game-not-started > #controls-hint,
+        body.game-not-started > #pos-display,
+        body.game-not-started > #reset-btn { visibility: hidden; }
+
         /* ====== 闪回效果叠加层 ====== */
         #flashback-overlay {
             position: fixed;
@@ -118,7 +213,15 @@
         }
     </style>
 </head>
-<body>
+<body class="game-not-started">
+    <div id="start-screen" role="dialog" aria-modal="true" aria-labelledby="start-title">
+        <main class="start-menu">
+            <h1 id="start-title" class="start-title">小八的家</h1>
+            <p class="start-subtitle">在熟悉的家里，开启一场小小冒险</p>
+            <button id="start-game-btn" type="button">开始游戏</button>
+            <p class="start-hint">点击按钮进入游戏</p>
+        </main>
+    </div>
     <div id="info">🐶 小八的家 | 卧室 · 客厅 · 厨房 · 卫生间</div>
     <div id="interact-hint">按 <kbd>E</kbd> 互动</div>
     <div id="action-feedback"></div>
@@ -201,6 +304,19 @@
 
         // ==================== 脚步声合成 ====================
         const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        let gameStarted = false;
+
+        const startScreen = document.getElementById('start-screen');
+        const startGameButton = document.getElementById('start-game-btn');
+        startGameButton.addEventListener('click', async () => {
+            gameStarted = true;
+            document.body.classList.remove('game-not-started');
+            if (audioCtx.state === 'suspended') {
+                try { await audioCtx.resume(); } catch (_) { /* 游戏仍可在静音状态运行 */ }
+            }
+            startScreen.classList.add('is-leaving');
+            startScreen.addEventListener('transitionend', () => startScreen.remove(), { once: true });
+        });
         let lastFootstepTime = 0;
         const footstepInterval = 0.35;
 
@@ -2444,6 +2560,7 @@
         });
 
         document.addEventListener('keydown', (e) => {
+            if (!gameStarted) return;
             // 遥控器叼取序列中屏蔽所有按键
             if (remoteSeqLocked) return;
             // 项圈选择面板或视频播放中屏蔽所有游戏按键
@@ -2638,14 +2755,18 @@
 
             const dt = Math.min(clock.getDelta(), 0.1);
 
-            if (remoteSeqLocked) {
+            if (!gameStarted) {
+                updateCamera();
+            } else if (remoteSeqLocked) {
                 // 序列控制期间跳过手动移动
                 updateRemoteSequence(dt);
             } else {
                 updateMovement(dt);
             }
-            updateCamera();
-            updateInteractionHints();
+            if (gameStarted) {
+                updateCamera();
+                updateInteractionHints();
+            }
 
             // 实时位置显示
             const posEl = document.getElementById('pos-display');
